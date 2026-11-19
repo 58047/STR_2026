@@ -55,7 +55,7 @@ main-build: ProjetSTR_2026_Raspi
 ProjetSTR_2026_Raspi: $(OBJS) $(USER_OBJS) makefile $(OPTIONAL_TOOL_DEPS)
 	@echo 'Building target: $@'
 	@echo 'Invoking: Cross G++ Linker'
-	arm-unknown-linux-gnueabihf-g++  -o "ProjetSTR_2026_Raspi" $(OBJS) $(USER_OBJS) $(LIBS) -lwiringPi
+	arm-unknown-linux-gnueabihf-g++ -L"/home/isib/eclipse-workspace/STR_2026/workspace_projet_raspi/ProjetSTR_2026_Raspi/lib" -o "ProjetSTR_2026_Raspi" $(OBJS) $(USER_OBJS) $(LIBS) -lwiringPi -lrt
 	@echo 'Finished building target: $@'
 	@echo ' '
 
