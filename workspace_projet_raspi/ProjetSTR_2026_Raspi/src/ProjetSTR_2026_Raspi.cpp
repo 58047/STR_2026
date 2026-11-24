@@ -1,24 +1,54 @@
-//============================================================================
-// Name        : ProjetSTR_2026_Raspi.cpp
-//============================================================================
-
 #include <iostream>
-#include "unistd.h"
 #include <wiringPi.h>
+#include <thread>
+#include <atomic>
+#include <pthread.h>
 
 using namespace std;
 
+atomic<bool> running{true};
+
+void setPrioriteTR(thread& th, int priorite) {
+    sched_param params{priorite};
+    pthread_setschedparam(th.native_handle(), SCHED_FIFO, &params);
+}
+
+void commSTM32() {
+    while (running) {
+    	//TO DO
+    }
+}
+
+void motorPID() {
+    while (running) {
+    	//TO DO
+    }
+}
+
+void lectureEcran() {
+    while (running) {
+    	//TO DO
+    }
+}
+
 int main() {
-	cout << "!!!Hello World!!!" << endl; // prints !!!Hello World!!!
+    wiringPiSetup();
 
-	struct sched_param params;
-	params.sched_priority = 90;
-	sched_setscheduler(getpid(),SCHED_FIFO, &params);
+    thread thCommSTM32(commSTM32);
+    thread thMotorPID(motorPID);
+    thread thLectureEcran(lectureEcran);
 
-	sched_getparam(getpid(), &params);
-	cout << "Priorité: " << params.sched_priority <<endl;
+    setPrioriteTR(thCommSTM32, 85);
+    setPrioriteTR(thMotorPID, 80);
+    setPrioriteTR(thLectureEcran, 50);
 
+    cout << "Programme actif pendant 10s..." << endl;
+    delay(10000);
 
-	wiringPiSetup();
-	return 0;
+    running = false;
+    thCommSTM32.join();
+    thMotorPID.join();
+    thLectureEcran.join();
+
+    return 0;
 }
