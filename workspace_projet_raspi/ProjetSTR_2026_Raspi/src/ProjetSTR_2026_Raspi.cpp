@@ -4,7 +4,10 @@
 #include <atomic>
 #include <pthread.h>
 #include <cstdint>
+#include <csignal>
 #include <unistd.h>
+#include <stdbool.h>
+#include <math.h>
 #include "rtUtil.h"
 
 using namespace std;
@@ -18,16 +21,20 @@ constexpr int BOARD_PWM 		= 26;
 constexpr int BOARD_Rot1 		= 21;
 constexpr int BOARD_Rot2 		= 22;
 
-
 #define DEMI_PERIODE_CLK_US   40    // Demi-période de l'horloge de communication
 #define PAUSE_INTER_TRAME_US  500   // Pause entre deux lectures d'angle dans la boucle
 
 atomic<bool> running{true};
 atomic<int32_t> angleActuel{0};
+atomic<int32_t> angleCible{0};
 
 void setPrioriteTR(thread& th, int priorite) {
     sched_param params{priorite};
     pthread_setschedparam(th.native_handle(), SCHED_FIFO, &params);
+}
+
+void signal_handler(int signum) {
+    running.store(false);
 }
 
 int32_t lire_angle() {
@@ -67,6 +74,23 @@ int32_t lire_angle() {
     return static_cast<int32_t>(data);
 }
 
+void piloterMoteur(double commande) {
+    if (commande > 1023)  commande = 1023;
+    if (commande < -1023) commande = -1023;
+
+    if (fabs(commande) < 5) {
+        digitalWrite(BOARD_Rot1, LOW);
+        digitalWrite(BOARD_Rot2, LOW);
+        pwmWrite(BOARD_PWM, 0);
+        return;
+    }
+
+    digitalWrite(BOARD_Rot1, commande < 0 ? HIGH : LOW);
+    digitalWrite(BOARD_Rot2, commande > 0 ? HIGH : LOW);
+
+    pwmWrite(BOARD_PWM, (int)fabs(commande));
+}
+
 void commSTM32() {
     pinMode(PIN_TX, OUTPUT);
     digitalWrite(PIN_TX, HIGH);
@@ -82,37 +106,95 @@ void commSTM32() {
 }
 
 void motorPID() {
+    pinMode(BOARD_Logic_Relay, OUTPUT);
+    pinMode(BOARD_Power_Relay, OUTPUT);
+    pinMode(BOARD_PWM, PWM_OUTPUT);
+    pinMode(BOARD_Rot1, OUTPUT);
+    pinMode(BOARD_Rot2, OUTPUT);
+
+    digitalWrite(BOARD_Logic_Relay, HIGH);
+    digitalWrite(BOARD_Power_Relay, HIGH);
+    pwmWrite(BOARD_PWM, 0);
+
+    pwmSetMode(PWM_MODE_MS);
+    pwmSetClock(19);         // Diviseur d'horloge : 19.2 MHz / (19 * 1024) ≈ 986 Hz (~1 kHz)
+
+    double Kp = 31.8;
+    double Ki = 15.0;
+    double Kd = 0.3;
+    double Ts = 1.0 / 300.0; // 0.00333 seconde
+
+    double integrale = 0.0;
+    double erreur_prec = 0.0;
+
     while (running) {
-    	//TO DO
+    	double erreur = angleCible - angleActuel;
+
+		if (fabs(erreur) < 0.5) {
+			piloterMoteur(0);
+			integrale = 0.0;
+		} else {
+			integrale += erreur * Ts;
+			double derivee = (erreur - erreur_prec) / Ts;
+
+			double commande = (Kp * erreur) + (Ki * integrale) + (Kd * derivee);
+			piloterMoteur(commande);
+		}
+
+		erreur_prec = erreur;
+		delayMicroseconds(3333); // Pause de 3.33 ms (= 300 Hz)
     }
+    digitalWrite(BOARD_Logic_Relay, LOW);
+    digitalWrite(BOARD_Power_Relay, LOW);
+    pwmWrite(BOARD_PWM, 0);
 }
 
-void lectureEcran() {
+void ecritureEcran() {
     while (running) {
     	cout << "Angle actuel : " << angleActuel.load(memory_order_relaxed) << endl;
 
-    	usleep(500);
+    	usleep(1000);
+    }
+}
+
+void lectureConsole() {
+    string saisie;
+    while (running && (cin >> saisie)) {
+        if (saisie == "q") {
+            running.store(false, memory_order_relaxed);
+            break;
+        }
+
+        try {
+            int32_t valeur = stoi(saisie);
+            angleCible.store(valeur, memory_order_relaxed);
+        } catch (...) {
+            cout << "Entrée invalide (tapez un angle ou 'q' pour quitter)" << endl;
+        }
     }
 }
 
 int main() {
     wiringPiSetup();
+    std::signal(SIGINT, signal_handler);
+	std::signal(SIGTERM, signal_handler);
 
     thread thCommSTM32(commSTM32);
     thread thMotorPID(motorPID);
-    thread thLectureEcran(lectureEcran);
+    thread thEcritureEcran(ecritureEcran);
+    thread thLectureConsole(lectureConsole);
 
     setPrioriteTR(thCommSTM32, 80);
     setPrioriteTR(thMotorPID, 90);
-    setPrioriteTR(thLectureEcran, 50);
+    setPrioriteTR(thEcritureEcran, 50);
+    setPrioriteTR(thLectureConsole, 50);
 
-    cout << "Programme actif pendant 10s..." << endl;
-    delay(10000);
+    while(running){}
 
-    running = false;
     thCommSTM32.join();
     thMotorPID.join();
-    thLectureEcran.join();
+    thEcritureEcran.join();
+    thLectureConsole.join();
 
     return 0;
 }
