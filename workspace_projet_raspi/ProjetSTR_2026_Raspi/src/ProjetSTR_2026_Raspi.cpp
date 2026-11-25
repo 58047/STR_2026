@@ -12,6 +12,13 @@ using namespace std;
 constexpr int PIN_TX = 4;
 constexpr int PIN_RX = 5;
 
+constexpr int BOARD_Logic_Relay = 0;
+constexpr int BOARD_Power_Relay = 2;
+constexpr int BOARD_PWM 		= 26;
+constexpr int BOARD_Rot1 		= 21;
+constexpr int BOARD_Rot2 		= 22;
+
+
 #define DEMI_PERIODE_CLK_US   40    // Demi-période de l'horloge de communication
 #define PAUSE_INTER_TRAME_US  500   // Pause entre deux lectures d'angle dans la boucle
 
