@@ -1,4 +1,4 @@
-09:58:24 **** Incremental Build of configuration Debug for project projetAsservissement ****
+11:38:45 **** Incremental Build of configuration Debug for project projetAsservissement ****
 make -j12 all 
 arm-none-eabi-size  projetAsservissement.elf 
    text	   data	    bss	    dec	    hex	filename
@@ -6,5 +6,5 @@ arm-none-eabi-size  projetAsservissement.elf
 Finished building: default.size.stdout
  
 
-09:58:24 Build Finished. 0 errors, 0 warnings. (took 269ms)
+11:38:45 Build Finished. 0 errors, 0 warnings. (took 351ms)
 
