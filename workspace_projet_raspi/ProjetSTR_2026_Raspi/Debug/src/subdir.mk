@@ -4,13 +4,16 @@
 
 # Add inputs and outputs from these tool invocations to the build variables 
 CPP_SRCS += \
-../src/ProjetSTR_2026_Raspi.cpp 
+../src/ProjetSTR_2026_Raspi.cpp \
+../src/rtUtil.cpp 
 
 CPP_DEPS += \
-./src/ProjetSTR_2026_Raspi.d 
+./src/ProjetSTR_2026_Raspi.d \
+./src/rtUtil.d 
 
 OBJS += \
-./src/ProjetSTR_2026_Raspi.o 
+./src/ProjetSTR_2026_Raspi.o \
+./src/rtUtil.o 
 
 
 # Each subdirectory must supply rules for building sources it contributes
@@ -25,7 +28,7 @@ src/%.o: ../src/%.cpp src/subdir.mk
 clean: clean-src
 
 clean-src:
-	-$(RM) ./src/ProjetSTR_2026_Raspi.d ./src/ProjetSTR_2026_Raspi.o
+	-$(RM) ./src/ProjetSTR_2026_Raspi.d ./src/ProjetSTR_2026_Raspi.o ./src/rtUtil.d ./src/rtUtil.o
 
 .PHONY: clean-src
 
