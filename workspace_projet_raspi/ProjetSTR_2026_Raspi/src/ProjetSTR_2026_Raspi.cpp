@@ -21,8 +21,8 @@ constexpr int BOARD_PWM 		= 26;
 constexpr int BOARD_Rot1 		= 21;
 constexpr int BOARD_Rot2 		= 22;
 
-#define DEMI_PERIODE_CLK_US   40    // Demi-période de l'horloge de communication
-#define PAUSE_INTER_TRAME_US  500   // Pause entre deux lectures d'angle dans la boucle
+#define DEMI_PERIODE_CLK_NS   40000   // Demi-période de l'horloge de communication
+#define PAUSE_INTER_TRAME_NS  300000   // Pause entre deux lectures d'angle dans la boucle
 
 atomic<bool> running{true};
 atomic<int32_t> angleActuel{0};
@@ -42,7 +42,8 @@ int32_t lire_angle() {
 
     // 1. Attendre que le STM32 soit prêt (RX == HIGH)
     while (digitalRead(PIN_RX) != HIGH) {
-        if (!running) return angleActuel.load(memory_order_relaxed);
+        if (!running)
+        	return angleActuel.load(memory_order_relaxed);
     }
 
     // 2. Demander la communication (TX -> LOW)
@@ -55,18 +56,21 @@ int32_t lire_angle() {
             return angleActuel.load(memory_order_relaxed);
         }
     }
-    usleep(DEMI_PERIODE_CLK_US);
+	int64_t reveil_ns = 0;
+	now_ns(&reveil_ns);
 
     // 4. Lire les 32 bits
     for (int i = 0; i < 32; i++) {
+    	reveil_ns+=43000;
         digitalWrite(PIN_TX, HIGH);
-        usleep(DEMI_PERIODE_CLK_US);
+        sleep_until(reveil_ns);
 
+        reveil_ns+=43000;
         digitalWrite(PIN_TX, LOW);
         if (digitalRead(PIN_RX) == HIGH) {
             data |= (1U << i);
         }
-        usleep(DEMI_PERIODE_CLK_US);
+        sleep_until(reveil_ns);
     }
 
     // 5. Remettre TX au repos (HIGH)
@@ -78,7 +82,7 @@ void piloterMoteur(double commande) {
     if (commande > 1023)  commande = 1023;
     if (commande < -1023) commande = -1023;
 
-    if (fabs(commande) < 5) {
+    if (fabs(commande) < 0.1) {
         digitalWrite(BOARD_Rot1, LOW);
         digitalWrite(BOARD_Rot2, LOW);
         pwmWrite(BOARD_PWM, 0);
@@ -92,16 +96,20 @@ void piloterMoteur(double commande) {
 }
 
 void commSTM32() {
+	int64_t reveil_ns = 0;
+	now_ns(&reveil_ns);
+
     pinMode(PIN_TX, OUTPUT);
     digitalWrite(PIN_TX, HIGH);
     pinMode(PIN_RX, INPUT);
 
     while (running) {
+    	reveil_ns+=3300000;
         int32_t angleLu = lire_angle();
         if (running) {
             angleActuel.store(angleLu, memory_order_relaxed);
         }
-        usleep(PAUSE_INTER_TRAME_US);
+        sleep_until(reveil_ns);
     }
 }
 
@@ -128,7 +136,8 @@ void motorPID() {
     double erreur_prec = 0.0;
 
     while (running) {
-    	double erreur = angleCible - angleActuel;
+    	int32_t actuel = angleActuel.load();
+		int32_t erreur = angleCible.load() - actuel;
 
 		if (fabs(erreur) < 0.5) {
 			piloterMoteur(0);
