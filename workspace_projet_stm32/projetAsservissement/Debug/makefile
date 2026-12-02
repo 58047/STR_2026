@@ -84,8 +84,8 @@ all: main-build
 main-build: projetAsservissement.elf secondary-outputs
 
 # Tool invocations
-projetAsservissement.elf projetAsservissement.map: $(OBJS) $(USER_OBJS) D:\_ISIB_PROJECTS\STR_2026\workspace_projet\projetAsservissement\STM32F072RBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-g++ -o "projetAsservissement.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m0 -T"D:\_ISIB_PROJECTS\STR_2026\workspace_projet\projetAsservissement\STM32F072RBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="projetAsservissement.map" -Wl,--gc-sections -static --specs=nano.specs -mfloat-abi=soft -mthumb -Wl,--start-group -lc -lm -lstdc++ -lsupc++ -Wl,--end-group
+projetAsservissement.elf projetAsservissement.map: $(OBJS) $(USER_OBJS) D:\_ISIB_PROJECTS\STR_2026\STR_2026\workspace_projet_stm32\projetAsservissement\STM32F072RBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
+	arm-none-eabi-g++ -o "projetAsservissement.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m0 -T"D:\_ISIB_PROJECTS\STR_2026\STR_2026\workspace_projet_stm32\projetAsservissement\STM32F072RBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="projetAsservissement.map" -Wl,--gc-sections -static --specs=nano.specs -mfloat-abi=soft -mthumb -Wl,--start-group -lc -lm -lstdc++ -lsupc++ -Wl,--end-group
 	@echo 'Finished building target: $@'
 	@echo ' '
 
