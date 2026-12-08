@@ -21,8 +21,8 @@ constexpr int BOARD_PWM 		= 26;
 constexpr int BOARD_Rot1 		= 21;
 constexpr int BOARD_Rot2 		= 22;
 
-#define DEMI_PERIODE_CLK_NS   40000   // Demi-période de l'horloge de communication
-#define PAUSE_INTER_TRAME_NS  300000   // Pause entre deux lectures d'angle dans la boucle
+#define DEMI_PERIODE_CLK_NS   43000   // Demi-période de l'horloge de communication
+#define DUREE_TRAME_NS   	3300000   // Durée complète maximale d'une trame
 
 atomic<bool> running{true};
 atomic<int32_t> angleActuel{0};
@@ -31,10 +31,6 @@ atomic<int32_t> angleCible{0};
 void setPrioriteTR(thread& th, int priorite) {
     sched_param params{priorite};
     pthread_setschedparam(th.native_handle(), SCHED_FIFO, &params);
-}
-
-void signal_handler(int signum) {
-    running.store(false);
 }
 
 int32_t lire_angle() {
@@ -61,11 +57,11 @@ int32_t lire_angle() {
 
     // 4. Lire les 32 bits
     for (int i = 0; i < 32; i++) {
-    	reveil_ns+=43000;
+    	reveil_ns+=DEMI_PERIODE_CLK_NS;
         digitalWrite(PIN_TX, HIGH);
         sleep_until(reveil_ns);
 
-        reveil_ns+=43000;
+        reveil_ns+=DEMI_PERIODE_CLK_NS;
         digitalWrite(PIN_TX, LOW);
         if (digitalRead(PIN_RX) == HIGH) {
             data |= (1U << i);
@@ -104,7 +100,7 @@ void commSTM32() {
     pinMode(PIN_RX, INPUT);
 
     while (running) {
-    	reveil_ns+=3300000;
+    	reveil_ns+=DUREE_TRAME_NS;
         int32_t angleLu = lire_angle();
         if (running) {
             angleActuel.store(angleLu, memory_order_relaxed);
@@ -168,25 +164,26 @@ void ecritureEcran() {
 
 void lectureConsole() {
     string saisie;
-    while (running && (cin >> saisie)) {
-        if (saisie == "q") {
-            running.store(false, memory_order_relaxed);
-            break;
-        }
+    while (running) {
+    	cin >> saisie; //bloquant
+    	if(saisie){
+			if (saisie == "q") {
+				running.store(false, memory_order_relaxed);
+				break;
+			}
 
-        try {
-            int32_t valeur = stoi(saisie);
-            angleCible.store(valeur, memory_order_relaxed);
-        } catch (...) {
-            cout << "Entrée invalide (tapez un angle ou 'q' pour quitter)" << endl;
-        }
+			try {
+				int32_t valeur = stoi(saisie);
+				angleCible.store(valeur, memory_order_relaxed);
+			} catch (...) {
+				cout << "Entrée invalide (tapez un angle ou 'q' pour quitter)" << endl;
+			}
+		}
     }
 }
 
 int main() {
     wiringPiSetup();
-    std::signal(SIGINT, signal_handler);
-	std::signal(SIGTERM, signal_handler);
 
     thread thCommSTM32(commSTM32);
     thread thMotorPID(motorPID);
@@ -198,7 +195,9 @@ int main() {
     setPrioriteTR(thEcritureEcran, 50);
     setPrioriteTR(thLectureConsole, 50);
 
-    while(running){}
+    while(running){
+    	usleep(500); //éviter attente active
+    }
 
     thCommSTM32.join();
     thMotorPID.join();
