@@ -102,7 +102,7 @@ int main(void)
   {
     /* USER CODE END WHILE */
 	  HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_SET);
-	  if(!HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)){
+	  if(HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin) == GPIO_PIN_RESET){ //attente front descendant raspi
 		  angle_private = angle;
 		  HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_RESET); //ack de la demande raspi
 		  for(int i=0; i<32; i++){

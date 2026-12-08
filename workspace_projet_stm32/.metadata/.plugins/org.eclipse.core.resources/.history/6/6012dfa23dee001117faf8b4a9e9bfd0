@@ -98,13 +98,13 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  uint32_t now = 0;
   while (1)
   {
     /* USER CODE END WHILE */
-	  HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_SET);
+	  /*HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_SET);
 	  if(!HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)){
 		  angle_private = angle;
-		  angle_private = 42;
 		  HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_RESET); //ack de la demande raspi
 		  for(int i=0; i<32; i++){
 			  while (!HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)){} //attente du front montant -> début transmission
@@ -113,7 +113,8 @@ int main(void)
 			  while (HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)){} //attente du front descendant -> fin de transmission
 		  }
 		  while (!HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)) {}
-	  }
+	  }*/
+	  now = HAL_GetTick();
   }
   /* USER CODE BEGIN 3 */
   /* USER CODE END 3 */
