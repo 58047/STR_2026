@@ -43,9 +43,19 @@
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+
+typedef enum {
+    PROTO_IDLE = 0,
+    PROTO_TX_BITS,
+    PROTO_WAIT_END
+} ProtoState_t;
+
+static volatile ProtoState_t rx_state = PROTO_IDLE;
+static volatile uint32_t angle_private = 0;
+static volatile uint8_t bit_index = 0;
+
 volatile int32_t nbTicks = 0;
 volatile int32_t angle = 0;
-volatile int32_t angle_private = 1431655765;
 
 /* USER CODE END PV */
 
@@ -101,21 +111,8 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
-	  HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_SET);
-	  if(!HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)){
-		  angle_private = angle;
-		  HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_RESET); //ack de la demande raspi
-		  for(int i=0; i<32; i++){
-			  while (!HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)){} //attente du front montant -> début transmission
-			  GPIO_PinState bit = ((angle_private >> i) & 0x01) ? GPIO_PIN_SET : GPIO_PIN_RESET;
-			  HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, bit);
-			  while (HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)){} //attente du front descendant -> fin de transmission
-		  }
-		  while (!HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)) {}
-	  }
-	  uint32_t now = HAL_GetTick();
-  }
-  /* USER CODE BEGIN 3 */
+
+    /* USER CODE BEGIN 3 */
   /* USER CODE END 3 */
 }
 
@@ -224,7 +221,7 @@ static void MX_GPIO_Init(void)
 
   /*Configure GPIO pin : RX_PIN_Pin */
   GPIO_InitStruct.Pin = RX_PIN_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(RX_PIN_GPIO_Port, &GPIO_InitStruct);
 
@@ -242,6 +239,9 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* EXTI interrupt init*/
+  HAL_NVIC_SetPriority(EXTI0_1_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(EXTI0_1_IRQn);
+
   HAL_NVIC_SetPriority(EXTI4_15_IRQn, 0, 0);
   HAL_NVIC_EnableIRQ(EXTI4_15_IRQn);
 

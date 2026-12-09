@@ -62,6 +62,7 @@ void Error_Handler(void);
 #define B1_EXTI_IRQn EXTI4_15_IRQn
 #define RX_PIN_Pin GPIO_PIN_0
 #define RX_PIN_GPIO_Port GPIOA
+#define RX_PIN_EXTI_IRQn EXTI0_1_IRQn
 #define TX_PIN_Pin GPIO_PIN_1
 #define TX_PIN_GPIO_Port GPIOA
 #define USART_TX_Pin GPIO_PIN_2

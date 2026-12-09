@@ -43,9 +43,18 @@
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+typedef enum {
+    ATTENTE = 0,
+    TRANSMISSION_BITS,
+    ATTENTE_FIN
+} CommState_t;
+
+static volatile CommState_t comm_state = ATTENTE;
+static volatile uint32_t angle_private = 0;
+static volatile uint8_t bit_index = 0;
+
 volatile int32_t nbTicks = 0;
 volatile int32_t angle = 0;
-volatile int32_t angle_private = 1431655765;
 
 /* USER CODE END PV */
 
@@ -98,12 +107,11 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  uint32_t now = 0;
-  while (1)
+
+  /*while (1)
   {
-    /* USER CODE END WHILE */
-	  /*HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_SET);
-	  if(!HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)){
+	  HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_SET);
+	  if(HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin) == GPIO_PIN_RESET){ //attente front descendant raspi
 		  angle_private = angle;
 		  HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_RESET); //ack de la demande raspi
 		  for(int i=0; i<32; i++){
@@ -113,9 +121,8 @@ int main(void)
 			  while (HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)){} //attente du front descendant -> fin de transmission
 		  }
 		  while (!HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin)) {}
-	  }*/
-	  uint32_t now = HAL_GetTick();
-  }
+	  }
+  }*/
   /* USER CODE BEGIN 3 */
   /* USER CODE END 3 */
 }
@@ -254,11 +261,11 @@ static void MX_GPIO_Init(void)
 /* USER CODE BEGIN 4 */
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
-    uint8_t A = HAL_GPIO_ReadPin(HALL_A_GPIO_Port, HALL_A_Pin);
-    uint8_t B = HAL_GPIO_ReadPin(HALL_B_GPIO_Port, HALL_B_Pin);
-
     if (GPIO_Pin == HALL_A_Pin)
     {
+    	uint8_t A = HAL_GPIO_ReadPin(HALL_A_GPIO_Port, HALL_A_Pin);
+		uint8_t B = HAL_GPIO_ReadPin(HALL_B_GPIO_Port, HALL_B_Pin);
+
     	if ((A==1 && B==0) || (A==0 && B==1)){
     		//horaire
     		nbTicks++;
@@ -266,9 +273,13 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
     		//anti-horaire
     		nbTicks--;
     	}
+        angle = nbTicks;
     }
     else if (GPIO_Pin == HALL_B_Pin)
     {
+    	uint8_t A = HAL_GPIO_ReadPin(HALL_A_GPIO_Port, HALL_A_Pin);
+		uint8_t B = HAL_GPIO_ReadPin(HALL_B_GPIO_Port, HALL_B_Pin);
+
     	if ((A==1 && B==1) || (A==0 && B==0)){
     		//horaire
     		nbTicks++;
@@ -276,8 +287,48 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
     		//anti-horaire
     		nbTicks--;
     	}
+        angle = nbTicks;
     }
-    angle = nbTicks;
+    else if (GPIO_Pin == RX_PIN_Pin)
+    {
+    	GPIO_PinState rx_state = HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin);
+    	switch (comm_state)
+		{
+			case ATTENTE:
+				if (rx_state == GPIO_PIN_RESET) // Front descendant : demande Raspi
+				{
+					angle_private = (uint32_t)angle;
+					bit_index = 0;
+					HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_RESET); // ACK
+					rx_state = TRANSMISSION_BITS;
+				}
+				break;
+
+			case TRANSMISSION_BITS:
+				if (rx_state == GPIO_PIN_SET) // Front montant : envoi du bit i
+				{
+					GPIO_PinState bit = ((angle_private >> bit_index) & 0x01U) ? GPIO_PIN_SET : GPIO_PIN_RESET;
+					HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, bit);
+					bit_index++;
+				}
+				else // Front descendant : fin du bit
+				{
+					if (bit_index >= 32)
+					{
+						rx_state = ATTENTE_FIN;
+					}
+				}
+				break;
+
+			case ATTENTE_FIN:
+				if (rx_state == GPIO_PIN_SET) // Dernier front montant : fin de trame
+				{
+					HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_SET);
+					rx_state = ATTENTE;
+				}
+				break;
+		}
+    }
 }
 
 /* USER CODE END 4 */
