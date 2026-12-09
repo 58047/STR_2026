@@ -21,34 +21,84 @@ constexpr int BOARD_PWM 		= 26;
 constexpr int BOARD_Rot1 		= 21;
 constexpr int BOARD_Rot2 		= 22;
 
-#define DEMI_PERIODE_CLK_NS   43000   // Demi-période de l'horloge de communication
-#define DUREE_TRAME_NS   	3300000   // Durée complète maximale d'une trame
+#define DEMI_PERIODE_CLK_NS   	43000   	// Demi-période de l'horloge de communication
+#define DUREE_TRAME_NS   		3300000   	// Durée complète maximale d'une trame
+#define DUREE_PID_NS   			3300000   	// Durée entre 2 cycles PID
+#define TIMEOUT_COMM_NS     	1000000   	// Timeout d'attente STM32
+
+constexpr int COMM_LIMIT        = 10;		// max comm ratées
+constexpr int PWM_FORCE_MIN     = 200;   	// PWN min de mouvement
+constexpr int SAME_ANGLE_LIMIT  = 45;    	// durée en cycles avant détection de blocage
 
 atomic<bool> running{true};
 atomic<int32_t> angleActuel{0};
 atomic<int32_t> angleCible{0};
+atomic<bool> angleRecu{true};
+
+int commTimeout = 0;                     	// nb pertes de communication
+int sameAngleCount = 0;                  	// nb cycles sans mouvement avec commande PWM
+int32_t lastAngle = 0;                   	// save dernier angle
 
 void setPrioriteTR(thread& th, int priorite) {
     sched_param params{priorite};
     pthread_setschedparam(th.native_handle(), SCHED_FIFO, &params);
 }
 
+bool problemDetection(int32_t angle, int pwm, bool angleReceived) {
+    if (!angleReceived) { //trop de timeout comm STM32
+        commTimeout = 0;
+    } else {
+    	commTimeout++;
+    	if (commTimeout > COMM_LIMIT)
+    		return true;
+    }
+
+    if (abs(pwm) > PWM_FORCE_MIN && abs(angle - lastAngle) <= 1) { //détection de blocage
+        sameAngleCount++;
+        if (sameAngleCount > SAME_ANGLE_LIMIT)
+            return true;
+    } else {
+        sameAngleCount = 0;
+    }
+
+    lastAngle = angle;
+    return false;
+}
+
 int32_t lire_angle() {
     uint32_t data = 0;
 
-    // 1. Attendre que le STM32 soit prêt (RX == HIGH)
+    //var pour timeout
+    int64_t t_debut_ns = 0;
+    int64_t t_now_ns = 0;
+
+    now_ns(&t_debut_ns);
+
+    // 1. attente état repos STM32 (RX -> HIGH)
     while (digitalRead(PIN_RX) != HIGH) {
         if (!running)
         	return angleActuel.load(memory_order_relaxed);
+        now_ns(&t_now_ns);
+        if ((t_now_ns - t_debut_ns) > TIMEOUT_COMM_NS) { //timeout
+            angleRecu.store(false, memory_order_relaxed);
+            return angleActuel.load(memory_order_relaxed);
+        }
     }
 
-    // 2. Demander la communication (TX -> LOW)
+    // 2. demande communication (TX -> LOW)
     digitalWrite(PIN_TX, LOW);
+    now_ns(&t_debut_ns); //
 
-    // 3. Attendre l'acquittement du STM32 (RX -> LOW)
+    // 3. attente du ok STM32 (RX -> LOW)
     while (digitalRead(PIN_RX) != LOW) {
         if (!running) {
             digitalWrite(PIN_TX, HIGH);
+            return angleActuel.load(memory_order_relaxed);
+        }
+        now_ns(&t_now_ns);
+        if ((t_now_ns - t_debut_ns) > TIMEOUT_COMM_NS) { //timeout
+            digitalWrite(PIN_TX, HIGH);
+            angleRecu.store(false, memory_order_relaxed);
             return angleActuel.load(memory_order_relaxed);
         }
     }
@@ -69,12 +119,13 @@ int32_t lire_angle() {
         sleep_until(reveil_ns);
     }
 
-    // 5. Remettre TX au repos (HIGH)
+    // 5. remise TX au repos (HIGH)
     digitalWrite(PIN_TX, HIGH);
+    angleRecu.store(true, memory_order_relaxed);
     return static_cast<int32_t>(data);
 }
 
-void piloterMoteur(double commande) {
+void piloterMoteur(int commande) {
     if (commande > 1023)  commande = 1023;
     if (commande < -1023) commande = -1023;
 
@@ -88,7 +139,7 @@ void piloterMoteur(double commande) {
     digitalWrite(BOARD_Rot1, commande < 0 ? HIGH : LOW);
     digitalWrite(BOARD_Rot2, commande > 0 ? HIGH : LOW);
 
-    pwmWrite(BOARD_PWM, (int)fabs(commande));
+    pwmWrite(BOARD_PWM, fabs(commande));
 }
 
 void commSTM32() {
@@ -100,7 +151,7 @@ void commSTM32() {
     pinMode(PIN_RX, INPUT);
 
     while (running) {
-    	reveil_ns+=DUREE_TRAME_NS;
+    	reveil_ns += DUREE_TRAME_NS;
         int32_t angleLu = lire_angle();
         if (running) {
             angleActuel.store(angleLu, memory_order_relaxed);
@@ -131,9 +182,14 @@ void motorPID() {
     double integrale = 0.0;
     double erreur_prec = 0.0;
 
+	int64_t reveil_ns = 0;
+	now_ns(&reveil_ns);
+
     while (running) {
     	int32_t actuel = angleActuel.load();
 		int32_t erreur = angleCible.load() - actuel;
+    	reveil_ns += DUREE_TRAME_NS;
+		int commandePWM = 0;
 
 		if (fabs(erreur) < 0.5) {
 			piloterMoteur(0);
@@ -142,12 +198,20 @@ void motorPID() {
 			integrale += erreur * Ts;
 			double derivee = (erreur - erreur_prec) / Ts;
 
-			double commande = (Kp * erreur) + (Ki * integrale) + (Kd * derivee);
-			piloterMoteur(commande);
+			double commandeCalculee = (Kp * erreur) + (Ki * integrale) + (Kd * derivee);
+			commandePWM = static_cast<int>(commandeCalculee);
+			piloterMoteur(commandePWM);
+		}
+
+		if (problemDetection(actuel, commandePWM, angleRecu.load(memory_order_relaxed))) { // détection d'anomalie
+			piloterMoteur(0);
+			running.store(false, memory_order_relaxed);
+			cerr << "[ERREUR] Defaillance ou blocage moteur detecte !" << endl;
+			break;
 		}
 
 		erreur_prec = erreur;
-		delayMicroseconds(3333); // Pause de 3.33 ms (= 300 Hz)
+        sleep_until(reveil_ns);
     }
     digitalWrite(BOARD_Logic_Relay, LOW);
     digitalWrite(BOARD_Power_Relay, LOW);
@@ -165,8 +229,7 @@ void ecritureEcran() {
 void lectureConsole() {
     string saisie;
     while (running) {
-    	cin >> saisie; //bloquant
-    	if(saisie){
+    	if(cin >> saisie){ //bloquant
 			if (saisie == "q") {
 				running.store(false, memory_order_relaxed);
 				break;
