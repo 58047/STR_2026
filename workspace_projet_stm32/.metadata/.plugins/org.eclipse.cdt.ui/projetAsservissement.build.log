@@ -1,4 +1,4 @@
-10:42:18 **** Incremental Build of configuration Debug for project projetAsservissement ****
+18:32:39 **** Build of configuration Debug for project projetAsservissement ****
 make -j12 all 
 arm-none-eabi-gcc "../Core/Src/main.c" -mcpu=cortex-m0 -std=gnu11 -g3 -DDEBUG -DUSE_HAL_DRIVER -DSTM32F072xB -c -I../Core/Inc -I../Drivers/STM32F0xx_HAL_Driver/Inc -I../Drivers/STM32F0xx_HAL_Driver/Inc/Legacy -I../Drivers/CMSIS/Device/ST/STM32F0xx/Include -I../Drivers/CMSIS/Include -O0 -ffunction-sections -fdata-sections -Wall -fstack-usage -fcyclomatic-complexity -MMD -MP -MF"Core/Src/main.d" -MT"Core/Src/main.o" --specs=nano.specs -mfloat-abi=soft -mthumb -o "Core/Src/main.o"
 arm-none-eabi-g++ -o "projetAsservissement.elf" @"objects.list"   -mcpu=cortex-m0 -T"D:\_ISIB_PROJECTS\STR_2026\workspace_projet_stm32\projetAsservissement\STM32F072RBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="projetAsservissement.map" -Wl,--gc-sections -static --specs=nano.specs -mfloat-abi=soft -mthumb -Wl,--start-group -lc -lm -lstdc++ -lsupc++ -Wl,--end-group
@@ -7,11 +7,11 @@ Finished building target: projetAsservissement.elf
 arm-none-eabi-size  projetAsservissement.elf 
 arm-none-eabi-objdump -h -S projetAsservissement.elf  > "projetAsservissement.list"
    text	   data	    bss	    dec	    hex	filename
-   9084	     12	   1724	  10820	   2a44	projetAsservissement.elf
+   9192	     12	   1732	  10936	   2ab8	projetAsservissement.elf
 Finished building: default.size.stdout
  
 Finished building: projetAsservissement.list
  
 
-10:42:19 Build Finished. 0 errors, 0 warnings. (took 878ms)
+18:32:41 Build Finished. 0 errors, 0 warnings. (took 2s.104ms)
 

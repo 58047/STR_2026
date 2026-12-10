@@ -32,6 +32,8 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
+#define COMM_TIMEOUT_MS 5U
+
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -50,6 +52,7 @@ typedef enum {
 static volatile CommState_t comm_state = ATTENTE;
 static volatile uint32_t angle_private = 0;
 static volatile uint8_t bit_index = 0;
+static volatile uint32_t last_comm_tick = 0;
 
 volatile int32_t nbTicks = 0;
 volatile int32_t angle = 0;
@@ -108,8 +111,17 @@ int main(void)
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
 	while (1) {
+		if (comm_state != ATTENTE) {
+			__disable_irq();
+			if (comm_state != ATTENTE && (HAL_GetTick() - last_comm_tick) > COMM_TIMEOUT_MS) {
+				comm_state = ATTENTE;
+				bit_index = 0;
+				HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_SET);
+			}
+			__enable_irq();
+		}
 
-		//version asynchrone
+		//communication : version synchrone
 
 		/*HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_SET);
 		if (HAL_GPIO_ReadPin(RX_PIN_GPIO_Port, RX_PIN_Pin) == GPIO_PIN_RESET) { //attente front descendant raspi
@@ -302,12 +314,14 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
 			if (rx_state == GPIO_PIN_RESET) { // Front descendant : demande Raspi
 				angle_private = (uint32_t) angle;
 				bit_index = 0;
+				last_comm_tick = HAL_GetTick();
 				HAL_GPIO_WritePin(TX_PIN_GPIO_Port, TX_PIN_Pin, GPIO_PIN_RESET); // ACK
 				comm_state = TRANSMISSION_BITS;
 			}
 			break;
 
 		case TRANSMISSION_BITS:
+			last_comm_tick = HAL_GetTick();
 			if (rx_state == GPIO_PIN_SET) { // Front montant : envoi du bit i
 				GPIO_PinState bit =
 						((angle_private >> bit_index) & 0x01U) ?
