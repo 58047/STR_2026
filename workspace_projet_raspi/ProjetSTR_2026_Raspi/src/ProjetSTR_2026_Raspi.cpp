@@ -24,9 +24,9 @@ constexpr int BOARD_Rot2 		= 22;
 #define DEMI_PERIODE_CLK_NS   	43000   	// Demi-période de l'horloge de communication
 #define DUREE_TRAME_NS   		3300000   	// Durée complète maximale d'une trame
 #define DUREE_PID_NS   			3300000   	// Durée entre 2 cycles PID
-#define TIMEOUT_COMM_NS     	1000000   	// Timeout d'attente STM32
+#define TIMEOUT_COMM_NS     	3300000   	// Timeout d'attente STM32
 
-constexpr int COMM_LIMIT        = 10;		// max comm ratées
+constexpr int COMM_LIMIT        = 20;		// max comm ratées
 constexpr int PWM_FORCE_MIN     = 200;   	// PWN min de mouvement
 constexpr int SAME_ANGLE_LIMIT  = 45;    	// durée en cycles avant détection de blocage
 
@@ -45,12 +45,13 @@ void setPrioriteTR(thread& th, int priorite) {
 }
 
 bool problemDetection(int32_t angle, int pwm, bool angleReceived) {
-    if (!angleReceived) { //trop de timeout comm STM32
+    if (angleReceived) { //trop de timeout comm STM32
         commTimeout = 0;
     } else {
     	commTimeout++;
-    	if (commTimeout > COMM_LIMIT)
+    	if (commTimeout > COMM_LIMIT){
     		return true;
+    	}
     }
 
     if (abs(pwm) > PWM_FORCE_MIN && abs(angle - lastAngle) <= 1) { //détection de blocage
@@ -206,7 +207,7 @@ void motorPID() {
 		if (problemDetection(actuel, commandePWM, angleRecu.load(memory_order_relaxed))) { // détection d'anomalie
 			piloterMoteur(0);
 			running.store(false, memory_order_relaxed);
-			cerr << "[ERREUR] Defaillance ou blocage moteur detecte !" << endl;
+			cerr << "[ERREUR] Defaillance communication ou blocage moteur detecte !" << endl;
 			break;
 		}
 
