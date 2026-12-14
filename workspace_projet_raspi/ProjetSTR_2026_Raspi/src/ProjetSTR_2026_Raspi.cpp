@@ -8,6 +8,8 @@
 #include <unistd.h>
 #include <stdbool.h>
 #include <math.h>
+#include <algorithm>
+#include <cmath>
 #include "rtUtil.h"
 
 using namespace std;
@@ -175,45 +177,62 @@ void motorPID() {
     pwmSetMode(PWM_MODE_MS);
     pwmSetClock(19);         // Diviseur d'horloge : 19.2 MHz / (19 * 1024) ≈ 986 Hz (~1 kHz)
 
-    double Kp = 31.8;
-    double Ki = 15.0;
-    double Kd = 0.3;
-    double Ts = 1.0 / 300.0; // 0.00333 seconde
+    // Paramètres Ziegler-Nichols ("no overshoot")
+    double Ku = 41.0;
+    double Tu = 0.117;
+
+    double Kp = 0.2 * Ku;
+    double Ki = ((2.0 / 5.0) * Ku) / Tu;
+    double Kd = (Ku * Tu) / 15.0;
+    double Ts = DUREE_TRAME_NS / 1e9;
+
+    const double PWM_MAX = 1023.0;
+    const double I_MAX = PWM_MAX / Ki;
 
     double integrale = 0.0;
-    double erreur_prec = 0.0;
+    double erreur[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
-	int64_t reveil_ns = 0;
-	now_ns(&reveil_ns);
+    int64_t reveil_ns = 0;
+    now_ns(&reveil_ns);
 
     while (running) {
-    	int32_t actuel = angleActuel.load();
-		int32_t erreur = angleCible.load() - actuel;
-    	reveil_ns += DUREE_TRAME_NS;
-		int commandePWM = 0;
+        int32_t actuel = angleActuel.load();
+        erreur[0] = static_cast<double>(angleCible.load() - actuel);
+        reveil_ns += DUREE_TRAME_NS;
+        int commandePWM = 0;
 
-		if (fabs(erreur) < 0.5) {
-			piloterMoteur(0);
-			integrale = 0.0;
-		} else {
-			integrale += erreur * Ts;
-			double derivee = (erreur - erreur_prec) / Ts;
+        if (std::fabs(erreur[0]) < 0.5) {
+            piloterMoteur(0);
+            integrale = 0.0;
+        } else {
+            integrale += erreur[0] * Ts;
+            integrale = std::clamp(integrale, -I_MAX, I_MAX);
 
-			double commandeCalculee = (Kp * erreur) + (Ki * integrale) + (Kd * derivee);
-			commandePWM = static_cast<int>(commandeCalculee);
-			piloterMoteur(commandePWM);
-		}
+            double derivee = (137.0 * erreur[0]
+                            - 300.0 * erreur[1]
+                            + 300.0 * erreur[2]
+                            - 200.0 * erreur[3]
+                            +  75.0 * erreur[4]
+                            -  12.0 * erreur[5]) / (60.0 * Ts);
 
-		if (problemDetection(actuel, commandePWM, angleRecu.load(memory_order_relaxed))) { // détection d'anomalie
-			piloterMoteur(0);
-			running.store(false, memory_order_relaxed);
-			cerr << "[ERREUR] Defaillance communication ou blocage moteur detecte !" << endl;
-			break;
-		}
+            double commandeCalculee = (Kp * erreur[0]) + (Ki * integrale) + (Kd * derivee);
+            commandePWM = static_cast<int>(commandeCalculee);
+            piloterMoteur(commandePWM);
+        }
 
-		erreur_prec = erreur;
+        if (problemDetection(actuel, commandePWM, angleRecu.load(memory_order_relaxed))) {
+            piloterMoteur(0);
+            running.store(false, memory_order_relaxed);
+            cerr << "[ERREUR] Defaillance communication ou blocage moteur detecte !" << endl;
+            break;
+        }
+
+        for (int i = 5; i > 0; --i) {
+            erreur[i] = erreur[i - 1];
+        }
         sleep_until(reveil_ns);
     }
+
     digitalWrite(BOARD_Logic_Relay, LOW);
     digitalWrite(BOARD_Power_Relay, LOW);
     pwmWrite(BOARD_PWM, 0);
